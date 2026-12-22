@@ -69,7 +69,8 @@ python sync.py watchlist.csv --country TR --owned "Netflix,Disney Plus"
 
 - JustWatch has no official public API. If they change it, searches can break until the library catches up.
 - Only subscription (flatrate) offers count toward the plan; rent/buy is shown separately.
-- The interface is Turkish by default and switches to English for other countries or from the language menu.
+- The interface opens in Turkish or English based on the browser language; `/en` always opens in English. The country is guessed from the time zone and can be changed in the menu.
+- Visits are counted without cookies or third parties: only daily totals are stored (see `stats.py`). The numbers are at `/stats`, behind the `STATS_KEY` environment variable.
 
 ---
 

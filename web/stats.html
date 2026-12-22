@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>WatchPlan İstatistik</title>
+<style>
+  body { margin: 0; background: #0d0e0c; color: #f1e9d8; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font: italic 700 32px/1.2 Georgia, serif; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: #dab56d; }
+  p { color: #b9b09d; margin: 0 0 20px; }
+  form { display: flex; gap: 8px; max-width: 420px; }
+  input, button { font: inherit; padding: 10px 14px; border-radius: 6px; border: 1px solid #48483f; background: #1a1b17; color: inherit; }
+  input { flex: 1; min-width: 0; }
+  button { background: #dab56d; color: #181815; font-weight: 600; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .card { background: #141612; border: 1px solid #35382f; border-radius: 8px; padding: 16px; }
+  .totals { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; }
+  .totals b { display: block; font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .row { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .row i { position: absolute; inset: 0 auto 0 0; background: rgba(218, 181, 109, 0.16); border-radius: 4px; }
+  .row span { position: relative; overflow-wrap: anywhere; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WatchPlan İstatistik</h1>
+  <p id="note">Son 30 gün. Bu sayfayı açtığın tarayıcı artık sayılmaz.</p>
+  <form id="form" class="hidden">
+    <input id="key" type="password" placeholder="STATS_KEY" autocomplete="current-password" aria-label="Anahtar" />
+    <button>Aç</button>
+  </form>
+  <div id="out"></div>
+</main>
+<script>
+const EVENTS = { view: "Görüntülenme", upload: "CSV Yükleyen", preset: "Hazır Liste", share_open: "Paylaşımı Açan", share_save: "Görsel İndiren", share_send: "Paylaşan", share_link: "Link Kopyalayan" };
+const form = document.getElementById("form"), note = document.getElementById("note"), out = document.getElementById("out");
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function table(title, rows) {
+  const card = el("div", "card");
+  card.appendChild(el("h2", "", title));
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  for (const [name, n] of rows) {
+    const row = el("div", "row");
+    const bar = el("i");
+    bar.style.width = (n / max) * 100 + "%";
+    row.append(bar, el("span", "", name), el("span", "", n));
+    card.appendChild(row);
+  }
+  if (!rows.length) card.appendChild(el("div", "", "Henüz veri yok."));
+  return card;
+}
+
+async function load() {
+  const key = localStorage.getItem("watchplan-stats-key") || "";
+  const res = await fetch("/api/stats", { headers: { "X-Stats-Key": encodeURIComponent(key) } });
+  const data = await res.json();
+  if (!res.ok) {
+    form.classList.remove("hidden");
+    note.textContent = key || data.error.includes("STATS_KEY") ? data.error : "Render'da tanımladığın STATS_KEY değerini gir.";
+    return;
+  }
+  localStorage.setItem("watchplan-no-count", "1");
+  form.classList.add("hidden");
+  note.textContent = "Son 30 gün. Bu sayfayı açtığın tarayıcı artık sayılmaz.";
+  const sum = {};
+  for (const d of data.days) for (const [k, n] of Object.entries(d.counts)) sum[k] = (sum[k] || 0) + n;
+  const group = (p) => Object.entries(sum).filter(([k]) => k.startsWith(p + ":")).map(([k, n]) => [k.slice(p.length + 1), n]).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  out.innerHTML = "";
+  const totals = el("div", "grid totals");
+  const add = (name, n) => { const c = el("div", "card"); c.append(el("b", "", n), name); totals.appendChild(c); };
+  add("Günlük Tekil Toplamı", data.days.reduce((s, d) => s + d.visitors, 0));
+  for (const [k, name] of Object.entries(EVENTS)) add(name, sum["event:" + k] || 0);
+  const grid = el("div", "grid");
+  grid.append(
+    table("Nereden Geldi", group("source").map(([k, n]) => [k === "dogrudan" ? "Doğrudan / Bilinmiyor" : k, n])),
+    table("Ülke", group("country")),
+    table("Dil", group("lang")),
+    table("Gün Gün Tekil Ziyaretçi", data.days.filter((d) => d.visitors).map((d) => [d.day, d.visitors]))
+  );
+  out.append(totals, grid);
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  localStorage.setItem("watchplan-stats-key", document.getElementById("key").value.trim());
+  load();
+});
+load();
+</script>
+</body>
+</html>

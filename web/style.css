@@ -3289,3 +3289,26 @@ summary::after { transition: transform 0.28s var(--ease-soft); }
   }
   .upload-bar:has(.dropzone.compact) .csv-actions { padding-left: 8px; }
 }
+
+/* ---------- Plani paylas ---------- */
+.random-trigger-btn--share {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f1e9d8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V4M7.5 8 12 3.5 16.5 8M5 13v6.5h14V13'/%3E%3C/svg%3E");
+}
+.control-side-header-btns { gap: 12px; }
+#share-modal .modal-box { max-width: 520px; }
+#share-modal .modal-title::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dab56d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V4M7.5 8 12 3.5 16.5 8M5 13v6.5h14V13'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.share-canvas {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(54vh, 520px);
+  margin: 0 auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.share-note { margin: 12px 0 16px; font-size: 13px; line-height: 18px; text-align: center; color: var(--text-dim); }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.share-actions .confirm-btn { flex: 1 1 130px; order: 0; }
+.share-actions .confirm-btn:disabled { opacity: 0.5; cursor: default; }

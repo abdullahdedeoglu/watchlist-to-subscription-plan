@@ -3,9 +3,6 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title id="page-title" data-i18n="pageTitle">WatchPlan – Letterboxd Watchlist'ine Göre Abonelik Sırası</title>
-<meta name="description" content="Letterboxd watchlist'ini yükle, filmlerin hangi platformda olduğunu gör ve hangi sırayla abone olursan listeni en hızlı bitireceğini öğren. Ücretsiz." />
-<link rel="canonical" href="https://watchplan.onrender.com/" />
 <meta name="theme-color" content="#0d0e0c" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png" />
@@ -13,6 +10,13 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <link rel="manifest" href="/site.webmanifest" />
+<!-- seo:start --> <!-- /en adresinde sunucu bu blogu head-en.html ile degistirir -->
+<title id="page-title" data-i18n="pageTitle">WatchPlan – Letterboxd Watchlist'ine Göre Abonelik Sırası</title>
+<meta name="description" content="Letterboxd watchlist'ini yükle, filmlerin hangi platformda olduğunu gör ve hangi sırayla abone olursan listeni en hızlı bitireceğini öğren. Ücretsiz." />
+<link rel="canonical" href="https://watchplan.onrender.com/" />
+<link rel="alternate" hreflang="tr" href="https://watchplan.onrender.com/" />
+<link rel="alternate" hreflang="en" href="https://watchplan.onrender.com/en" />
+<link rel="alternate" hreflang="x-default" href="https://watchplan.onrender.com/en" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="WatchPlan" />
 <meta property="og:locale" content="tr_TR" />
@@ -53,6 +57,7 @@
   }
 }
 </script>
+<!-- seo:end -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,700..900&family=Fira+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
@@ -90,7 +95,7 @@
       <ol class="howto-steps">
         <li data-i18n-html="howtoStep1">Letterboxd'da <strong>Profil &rarr; Watchlist &rarr; Export watchlist</strong> yoluna git, bir <code>.csv</code> dosyası doğrudan iner.</li>
         <li data-i18n-html="howtoStep3">O CSV dosyasını aşağıdaki alana sürükle-bırak (ya da tıkla ve seç).</li>
-        <li data-i18n-html="howtoStep4">Üst taraftan ülkeni seç (varsayılan Türkiye).</li>
+        <li data-i18n-html="howtoStep4">Üst taraftaki ülkenin doğru olduğuna bak, değilse değiştir.</li>
         <li data-i18n-html="howtoStep5">Arama bitince hangi sırayla hangi platforma abone olacağını görürsün.</li>
         <li data-i18n-html="howtoStep6">Poster'in sağ üstündeki <strong class="ic-ok">&check;</strong> izledim işaretler, sol üstteki <strong class="ic-warn">&#9888;</strong> eşleşmeyi kontrol etmeni önerir.</li>
       </ol>
@@ -223,6 +228,22 @@
   </div>
 </div>
 
+<div id="share-modal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" data-i18n-html="shareModalTitle">Planını <span class="accent">Paylaş</span></div>
+      <button id="share-close" class="modal-close" type="button" data-i18n-aria-label="shareClose" aria-label="Kapat">&times;</button>
+    </div>
+    <canvas id="share-canvas" class="share-canvas" width="1080" height="1350" role="img"></canvas>
+    <p class="share-note" data-i18n="shareNote">Görselde film adları yok, sadece platformlar ve sayılar var.</p>
+    <div class="share-actions">
+      <button id="share-send" class="confirm-btn confirm-btn--ok hidden" type="button" data-i18n="shareSend">Paylaş</button>
+      <button id="share-save" class="confirm-btn" type="button" data-i18n="shareSave">Görseli İndir</button>
+      <button id="share-link" class="confirm-btn" type="button" data-i18n="shareLink">Linki Kopyala</button>
+    </div>
+  </div>
+</div>
+
 <div id="confirm-modal" class="modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
   <div class="modal-box">
     <div class="modal-header">
@@ -237,6 +258,7 @@
 </div>
 
 <script src="/app.js"></script>
+<script src="/share.js"></script>
 <script src="/particles.js" defer></script>
 </body>
 </html>

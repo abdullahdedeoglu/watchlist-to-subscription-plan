@@ -10,6 +10,7 @@ platform bazli gorsel kartlar halinde gosterilir. Kapatmak icin bu
 terminal penceresini kapat / Ctrl+C.
 """
 
+import hmac
 import http.cookies
 import json
 import os
@@ -19,6 +20,7 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
@@ -26,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import core
+import stats
 import storage
 
 try:
@@ -195,10 +198,44 @@ def send_feedback_email(message: str, movie: dict | None) -> None:
         print(f"Resend hatasi ({exc.code}): {exc.read().decode('utf-8', errors='replace')}")
         raise
 
+# Ziyaret istatistigi sayfasi (/stats) bu anahtarla acilir. Tanimli degilse
+# prod'da sayfa veri vermez; yerelde anahtarsiz acilir.
+STATS_KEY = os.environ.get("STATS_KEY", "").strip()
+
+HIT_LIMIT = 60  # ayni IP'den saatte en fazla bu kadar sayac/istatistik istegi
+_HIT_WINDOWS: dict[str, tuple[int, int]] = {}
+_HIT_LOCK = threading.Lock()
+
+
+def _hit_limited(bucket: str) -> bool:
+    hour = int(time.time() // 3600)
+    with _HIT_LOCK:
+        if len(_HIT_WINDOWS) > 5000:
+            _HIT_WINDOWS.clear()
+        window, count = _HIT_WINDOWS.get(bucket, (hour, 0))
+        count = count + 1 if window == hour else 1
+        _HIT_WINDOWS[bucket] = (hour, count)
+        return count > HIT_LIMIT
+
+
+SEO_BLOCK_RE = re.compile(r"<!-- seo:start -->.*?<!-- seo:end -->", re.S)
+
+
+def english_index() -> bytes:
+    """index.html'in /en surumu: ayni sayfa, Ingilizce baslik ve paylasim
+    karti. Govde metinlerini app.js adresten dili anlayip cevirir."""
+    page = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    head = (WEB_DIR / "head-en.html").read_text(encoding="utf-8").strip()
+    page = SEO_BLOCK_RE.sub(lambda _: head, page, count=1)
+    return page.replace('<html lang="tr">', '<html lang="en">', 1).encode("utf-8")
+
+
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/share.js": ("share.js", "application/javascript; charset=utf-8"),
+    "/stats": ("stats.html", "text/html; charset=utf-8"),
     "/particles.js": ("particles.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
@@ -215,6 +252,7 @@ STATIC_FILES = {
     "/assets/favicon-16.png": ("assets/favicon-16.png", "image/png"),
     "/assets/logo-mark.webp": ("assets/logo-mark.webp", "image/webp"),
     "/assets/og-image.jpg": ("assets/og-image.jpg", "image/jpeg"),
+    "/assets/og-image-en.jpg": ("assets/og-image-en.jpg", "image/jpeg"),
     "/assets/grain.jpg": ("assets/grain.jpg", "image/jpeg"),
     "/assets/beam-v2.webp": ("assets/beam-v2.webp", "image/webp"),
     "/assets/edge-burn.webp": ("assets/edge-burn.webp", "image/webp"),
@@ -314,6 +352,16 @@ class Handler(BaseHTTPRequestHandler):
         self._ensure_session()
         path = self.path.split("?")[0]
 
+        if path in ("/en", "/en/"):
+            body = english_index()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._set_cookie_header()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if path in STATIC_FILES:
             filename, content_type = STATIC_FILES[path]
             file_path = WEB_DIR / filename
@@ -338,6 +386,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"error": "job bulunamadi"}, status=404)
             else:
                 self._send_json(snapshot)
+            return
+
+        if path == "/api/stats":
+            if _hit_limited(f"stats:{self._client_ip()}"):
+                self._send_json({"error": "cok fazla istek"}, status=429)
+                return
+            given = urllib.parse.unquote(self.headers.get("X-Stats-Key", ""))
+            allowed = hmac.compare_digest(given.encode(), STATS_KEY.encode()) if STATS_KEY else not storage.IS_PRODUCTION
+            if not allowed:
+                error = "anahtar yanlis" if STATS_KEY else "STATS_KEY tanimli degil"
+                self._send_json({"error": error}, status=403)
+                return
+            self._send_json({"days": stats.report()})
             return
 
         if path == "/api/countries":
@@ -371,7 +432,37 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send_json({"error": f"sunucu hatasi: {exc}"}, status=500)
 
+    def _client_ip(self) -> str:
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        return forwarded.split(",")[0].strip() or self.client_address[0]
+
+    def _handle_hit(self) -> None:
+        # Sayac asla sayfayi bozmaz: gecersiz ya da basarisiz istek sessizce
+        # yok sayilir. Cerez de vermez.
+        self.send_response(204)
+        self.end_headers()
+        if int(self.headers.get("Content-Length", 0)) > 1000:
+            return
+        user_agent = self.headers.get("User-Agent", "")
+        ip = self._client_ip()
+        if stats.is_bot(user_agent) or _hit_limited(ip):
+            return
+        try:
+            body = self._read_json_body()
+            event = body.get("event")
+            if event not in stats.EVENTS:
+                return
+            lang = "en" if body.get("lang") == "en" else "tr"
+            country = body.get("country")
+            country = country if country in core.COUNTRIES else "?"
+            stats.record(event, str(body.get("source") or ""), lang, country, ip, user_agent)
+        except Exception:
+            traceback.print_exc()
+
     def _handle_post(self):
+        if self.path == "/api/hit":
+            self._handle_hit()
+            return
         self._ensure_session()
         if self.path == "/api/rematch":
             body = self._read_json_body()
