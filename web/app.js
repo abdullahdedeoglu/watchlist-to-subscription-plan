@@ -51,8 +51,7 @@ const LANG_MANUAL_STORAGE_KEY = "watchlist-lang-manual";
 
 // --- Cok dilli metinler ---
 // Yeni bir dil eklerken: asagidaki her anahtara o dilde bir deger ekle,
-// lang-select'e <option> ekle, ve gerekirse COUNTRY_DEFAULT_LANG'a
-// hangi ulkelerin o dili varsayilan aldigini ekle.
+// lang-select'e <option> ekle, detectLang'a da o dili tanit.
 const I18N = {
   tr: {
     pageTitle: "WatchPlan – Letterboxd Watchlist'ine Göre Abonelik Sırası",
@@ -74,7 +73,7 @@ const I18N = {
     howtoStep2: "1. adımı video olarak izle (56 sn)",
     howtoVideoPlayLabel: "Videoyu oynat",
     howtoStep3: "O CSV dosyasını aşağıdaki alana sürükle-bırak (ya da tıkla ve seç).",
-    howtoStep4: "Üst taraftan ülkeni seç (varsayılan Türkiye).",
+    howtoStep4: "Üst taraftaki ülkenin doğru olduğuna bak, değilse değiştir.",
     howtoStep5: "Arama bitince hangi sırayla hangi platforma abone olacağını görürsün.",
     howtoStep6: "Poster'in sağ üstündeki <strong class=\"ic-ok\">&check;</strong> izledim işaretler, sol üstteki <strong class=\"ic-warn\">&#9888;</strong> eşleşmeyi kontrol etmeni önerir.",
     devModeLabel: "Geliştirici Modu",
@@ -102,6 +101,19 @@ const I18N = {
     randomPoolLabel: "Rastgele film önerisi hangi platformlar arasından seçilsin?\n(boş bırakırsan tüm watchlist)",
     randomPickBtn: "🎲 Rastgele Film Seç",
     randomTriggerTitle: "Rastgele Film Seç",
+    shareTriggerTitle: "Planını Paylaş",
+    shareModalTitle: 'Planını <span class="accent">Paylaş</span>',
+    shareNote: "Görselde film adları yok, sadece platformlar ve sayılar var.",
+    shareSend: "Paylaş",
+    shareSave: "Görseli İndir",
+    shareLink: "Linki Kopyala",
+    shareLinkDone: "Kopyalandı",
+    shareClose: "Kapat",
+    shareListLabel: "Letterboxd Watchlist",
+    shareHeadline: (films, services) => [`${films} filmi`, `${services} platformda`, "bitiriyorum."],
+    shareOwned: "Zaten Bende Var",
+    shareMore: (n) => `+${n} platform daha`,
+    shareQuestion: "Seninki kaç platform?",
     randomEmptyPool: "Bu havuzda seçilebilecek film kalmadı - başka platform seç ya da izlenenleri geri al.",
     randomNoOffers: "Bu film hiçbir platformda abonelikle bulunamadı.",
     randomRerollBtn: "Başka Film",
@@ -172,7 +184,7 @@ const I18N = {
     howtoStep2: "Watch step 1 as a video (56s)",
     howtoVideoPlayLabel: "Play the video",
     howtoStep3: "Drag that CSV file onto the box below (or click and choose it).",
-    howtoStep4: "Pick your country above (Turkey by default).",
+    howtoStep4: "Check that the country above is yours, or change it.",
     howtoStep5: "When the search finishes, you'll see which platform to subscribe to in which order.",
     howtoStep6: "The <strong class=\"ic-ok\">&check;</strong> on a poster's top-right marks it watched; the <strong class=\"ic-warn\">&#9888;</strong> on the top-left suggests checking the match.",
     devModeLabel: "Developer Mode",
@@ -200,6 +212,23 @@ const I18N = {
     randomPoolLabel: "Which platforms should random picks come from?\n(leave empty for the whole watchlist)",
     randomPickBtn: "🎲 Pick a Random Movie",
     randomTriggerTitle: "Pick a Random Movie",
+    shareTriggerTitle: "Share Your Plan",
+    shareModalTitle: 'Share Your <span class="accent">Plan</span>',
+    shareNote: "No movie titles in the image, only services and counts.",
+    shareSend: "Share",
+    shareSave: "Download Image",
+    shareLink: "Copy Link",
+    shareLinkDone: "Copied",
+    shareClose: "Close",
+    shareListLabel: "Letterboxd Watchlist",
+    shareHeadline: (films, services) => [
+      `${films} ${films === 1 ? "movie" : "movies"}`,
+      `on ${services} ${services === 1 ? "service" : "services"}`,
+      "in this order.",
+    ],
+    shareOwned: "Already Have",
+    shareMore: (n) => `+${n} more ${n === 1 ? "service" : "services"}`,
+    shareQuestion: "How many does yours take?",
     randomEmptyPool: "No movies left in this pool - pick another platform or undo some watched movies.",
     randomNoOffers: "This movie isn't available with a subscription anywhere.",
     randomRerollBtn: "Another One",
@@ -252,12 +281,75 @@ const I18N = {
   },
 };
 
-// Hangi ulkeler hangi arayuz dilini varsayilan alsin (kullanici elle dil
-// secmediyse). Yeni bir arayuz dili eklendiginde buraya ilgili ulke
-// kodlarini eklemek yeterli - eklenmeyen ulkeler "en"e duser.
-const COUNTRY_DEFAULT_LANG = { TR: "tr" };
+// Acilis dili: elle secilen dil > /en adresi > tarayici dili. Arama motorlari
+// icin sadece adres belirler; yoksa Ingilizce tarayiciyla gelen Googlebot
+// Turkce ana sayfayi Ingilizce sanar.
+function detectLang() {
+  const pathIsEn = /^\/en\/?$/.test(location.pathname);
+  if (/bot|crawl|spider/i.test(navigator.userAgent)) return pathIsEn ? "en" : "tr";
+  const saved = localStorage.getItem(LANG_STORAGE_KEY);
+  if (localStorage.getItem(LANG_MANUAL_STORAGE_KEY) === "1" && I18N[saved]) return saved;
+  if (pathIsEn) return "en";
+  return (navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en";
+}
+
+// Adres cubugu dille ayni kalsin ki kopyalanan link dogru karti gostersin.
+function syncUrlToLang() {
+  const path = currentLang === "en" ? "/en" : "/";
+  if (location.pathname !== path) history.replaceState(null, "", path + location.search + location.hash);
+}
+
+// Ilk ziyarette ulke tahmini: saat dilimi (tarayici dilinden daha guvenilir;
+// Turkiye'de Ingilizce tarayici kullanan cok). Listede yoksa tarayici bolgesi.
+const TIMEZONE_COUNTRY = {
+  "Europe/Istanbul": "TR", "Asia/Istanbul": "TR", Turkey: "TR", "Europe/London": "GB", "Europe/Berlin": "DE",
+  "Europe/Paris": "FR", "Europe/Madrid": "ES", "Atlantic/Canary": "ES", "Europe/Rome": "IT",
+  "Europe/Amsterdam": "NL", "Europe/Lisbon": "PT", "Europe/Warsaw": "PL", "Europe/Stockholm": "SE",
+  "Europe/Moscow": "RU", "Asia/Tokyo": "JP", "Asia/Seoul": "KR", "Asia/Kolkata": "IN", "Asia/Calcutta": "IN",
+  "America/Sao_Paulo": "BR", "America/Fortaleza": "BR", "America/Bahia": "BR", "America/Recife": "BR",
+  "America/Manaus": "BR", "America/Mexico_City": "MX", "America/Monterrey": "MX", "America/Tijuana": "MX",
+  "America/Buenos_Aires": "AR", "America/Toronto": "CA", "America/Vancouver": "CA", "America/Edmonton": "CA",
+  "America/Winnipeg": "CA", "America/Halifax": "CA", "America/Montreal": "CA", "America/New_York": "US",
+  "America/Chicago": "US", "America/Denver": "US", "America/Phoenix": "US", "America/Los_Angeles": "US",
+  "America/Detroit": "US", "America/Anchorage": "US", "Pacific/Honolulu": "US",
+};
+
+function detectCountry(codes, fallback) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  const guess =
+    TIMEZONE_COUNTRY[zone] ||
+    (zone.startsWith("Australia/") && "AU") ||
+    (zone.startsWith("America/Argentina/") && "AR") ||
+    (navigator.language || "").split("-")[1]?.toUpperCase();
+  if (codes.includes(guess)) return guess;
+  return currentLang === "tr" ? fallback : "US";
+}
 
 let currentLang = "tr";
+
+// Cerezsiz sayac (bkz. stats.py): yalnizca olay adi, kaynak, dil ve ulke
+// gider. /stats sayfasini acan tarayici (site sahibi) sayilmaz.
+function track(event, source = "") {
+  if (localStorage.getItem("watchplan-no-count") === "1") return;
+  fetch("/api/hit", {
+    method: "POST",
+    keepalive: true,
+    body: JSON.stringify({ event, source, lang: currentLang, country: countrySelect.value }),
+  }).catch(() => {});
+}
+
+// Kaynak: linkteki ?ref= (ya da utm_source), yoksa gelinen site.
+function visitSource() {
+  const params = new URLSearchParams(location.search);
+  const tag = params.get("ref") || params.get("utm_source");
+  if (tag) return tag;
+  try {
+    const host = new URL(document.referrer).hostname;
+    return host === location.hostname ? "" : host;
+  } catch {
+    return "";
+  }
+}
 
 function t(key, ...args) {
   const entry = (I18N[currentLang] || I18N.en)[key];
@@ -300,6 +392,7 @@ function setLang(lang, manual) {
     localStorage.setItem(LANG_STORAGE_KEY, currentLang);
     localStorage.setItem(LANG_MANUAL_STORAGE_KEY, "1");
   }
+  syncUrlToLang();
   applyStaticTranslations();
   renderCountryOptions();
   if (lastRawPlan) applyAndRender();
@@ -373,23 +466,24 @@ function renderCountryOptions() {
 }
 
 async function loadCountries() {
+  // Metinler ulke listesini beklemeden cevrilsin, yanlis dil gorunup kaybolmasin
+  currentLang = detectLang();
+  if (langSelect) langSelect.value = currentLang;
+  syncUrlToLang();
+  applyStaticTranslations();
+
   const res = await fetch("/api/countries");
   const { countries, default: defaultCountry } = await res.json();
   COUNTRIES_LIST = countries;
   DEFAULT_COUNTRY_CODE = defaultCountry;
 
   const savedCountry = localStorage.getItem(COUNTRY_STORAGE_KEY);
-  const initialCountry = savedCountry && countries.some((c) => c.code === savedCountry) ? savedCountry : defaultCountry;
+  const initialCountry = savedCountry && countries.some((c) => c.code === savedCountry)
+    ? savedCountry
+    : detectCountry(countries.map((c) => c.code), defaultCountry);
 
-  const savedLang = localStorage.getItem(LANG_STORAGE_KEY);
-  const langIsManual = localStorage.getItem(LANG_MANUAL_STORAGE_KEY) === "1";
-  const initialLang = langIsManual && savedLang ? savedLang : (COUNTRY_DEFAULT_LANG[initialCountry] || "en");
-
-  currentLang = I18N[initialLang] ? initialLang : "en";
   renderCountryOptions();
   countrySelect.value = initialCountry;
-  if (langSelect) langSelect.value = currentLang;
-  applyStaticTranslations();
 }
 
 let lastCsvText = null;
@@ -401,15 +495,12 @@ let lastPreset = null;
 
 countrySelect?.addEventListener("change", () => {
   localStorage.setItem(COUNTRY_STORAGE_KEY, countrySelect.value);
-  // Dil daha once elle secilmediyse, ulkeye gore otomatik dil ayarla.
-  if (localStorage.getItem(LANG_MANUAL_STORAGE_KEY) !== "1") {
-    setLang(COUNTRY_DEFAULT_LANG[countrySelect.value] || "en", false);
-  }
   if (lastCsvText) uploadCsv(lastCsvText, lastPreset);
 });
 
 async function init() {
   await loadCountries();
+  track("view", visitSource());
   const res = await fetch("/api/last-watchlist");
   const { csv, preset } = await res.json();
   if (csv) {
@@ -952,6 +1043,7 @@ for (const btn of document.querySelectorAll(".csv-action-btn[data-preset]")) {
       const res = await fetch(btn.dataset.preset);
       const csvText = await res.text();
       lastCsvText = csvText;
+      track("preset");
       uploadCsv(csvText, btn.dataset.presetId);
     } finally {
       btn.disabled = false;
@@ -994,6 +1086,7 @@ function handleFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
     lastCsvText = reader.result;
+    track("upload");
     uploadCsv(lastCsvText, null);
   };
   reader.readAsText(file, "utf-8");
@@ -1837,6 +1930,16 @@ function renderResults(plan) {
   randomBtn.setAttribute("aria-label", t("randomTriggerTitle"));
   randomBtn.addEventListener("click", showRandomPick);
   headerBtns.appendChild(randomBtn);
+
+  if (plan.monthly_plan.length || plan.already_available.length) {
+    const shareBtn = document.createElement("button");
+    shareBtn.type = "button";
+    shareBtn.className = "random-trigger-btn random-trigger-btn--share";
+    shareBtn.title = t("shareTriggerTitle");
+    shareBtn.setAttribute("aria-label", t("shareTriggerTitle"));
+    shareBtn.addEventListener("click", () => openShareModal(plan));
+    headerBtns.appendChild(shareBtn);
+  }
 
   sideHeader.appendChild(headerBtns);
   controlSideEl.appendChild(sideHeader);

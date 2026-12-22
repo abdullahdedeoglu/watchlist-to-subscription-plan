@@ -10,3 +10,6 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
+      # /stats sayfasinin parolasi
+      - key: STATS_KEY
+        sync: false
